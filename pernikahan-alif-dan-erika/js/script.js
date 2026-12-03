@@ -184,12 +184,13 @@ app.initGuestbook = function () {
     messages.slice().reverse().forEach((msg) => {
       const el = document.createElement('div');
       el.className = 'gb-message';
+      const presence = msg.presence ? `(${msg.presence === 'hadir' ? '✅ Hadir' : '❌ Tidak Hadir'})` : '';
       const time = msg.created_at ? new Date(msg.created_at).toLocaleString('id-ID', {
         day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
       }) : '';
       el.innerHTML = `
         <div class="gb-header">
-          <strong>${app.escapeHtml(msg.name)}</strong>
+          <strong>${app.escapeHtml(msg.name)}</strong> ${presence}
           ${time ? '<span class="gb-time">' + time + '</span>' : ''}
         </div>
         <p>${app.escapeHtml(msg.message)}</p>
@@ -228,17 +229,19 @@ app.initGuestbook = function () {
 
 app.sendMessage = async function () {
   const nameInput = document.getElementById('gbName');
+  const presenceInput = document.getElementById('gbPresence');
   const messageInput = document.getElementById('gbMessage');
   if (!nameInput || !messageInput) return;
 
   const name = nameInput.value.trim();
+  const presence = presenceInput ? presenceInput.value : 'hadir';
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
 
   try {
     const { error } = await supabase
       .from('rsvps')
-      .insert([{ name, message }]);
+      .insert([{ name, presence, message }]);
     if (error) throw error;
 
     nameInput.value = '';
