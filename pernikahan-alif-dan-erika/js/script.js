@@ -5,6 +5,13 @@
 const app = {};
 
 // -------------------------------------------------
+// Supabase Client
+// -------------------------------------------------
+const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// -------------------------------------------------
 // Loading
 // -------------------------------------------------
 app.initLoading = function () {
@@ -163,7 +170,7 @@ app.initCountdown = function () {
 };
 
 // -------------------------------------------------
-// Guestbook
+// Guestbook (Supabase)
 // -------------------------------------------------
 app.initGuestbook = function () {
   const form = document.querySelector('.guestbook-form');
@@ -172,22 +179,18 @@ app.initGuestbook = function () {
   const list = document.getElementById('gbList');
   if (!form || !list) return;
 
-  function loadMessages() {
-    try {
-      const stored = localStorage.getItem('wedding_messages');
-      if (stored) app.renderMessages(JSON.parse(stored));
-    } catch (e) {}
-  }
-
   app.renderMessages = function (messages) {
     list.innerHTML = '';
     messages.slice().reverse().forEach((msg) => {
       const el = document.createElement('div');
       el.className = 'gb-message';
+      const time = msg.created_at ? new Date(msg.created_at).toLocaleString('id-ID', {
+        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      }) : '';
       el.innerHTML = `
         <div class="gb-header">
           <strong>${app.escapeHtml(msg.name)}</strong>
-          <span class="gb-time">${msg.time}</span>
+          ${time ? '<span class="gb-time">' + time + '</span>' : ''}
         </div>
         <p>${app.escapeHtml(msg.message)}</p>
       `;
@@ -201,40 +204,57 @@ app.initGuestbook = function () {
     return div.innerHTML;
   };
 
-  form.addEventListener('submit', (e) => {
+  async function loadMessages() {
+    try {
+      const { data, error } = await supabase
+        .from('rsvps')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      app.renderMessages(data || []);
+    } catch (e) {
+      console.error('Gagal memuat ucapan:', e);
+      list.innerHTML = '<p style="color:#ff6b6b;">Gagal memuat ucapan.</p>';
+    }
+  }
+
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    app.sendMessage();
+    await app.sendMessage();
   });
 
   loadMessages();
 };
 
-app.sendMessage = function () {
+app.sendMessage = async function () {
   const nameInput = document.getElementById('gbName');
   const messageInput = document.getElementById('gbMessage');
-  const list = document.getElementById('gbList');
   if (!nameInput || !messageInput) return;
 
   const name = nameInput.value.trim();
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
 
-  let messages = [];
-  try { messages = JSON.parse(localStorage.getItem('wedding_messages') || '[]'); } catch (e) {}
+  try {
+    const { error } = await supabase
+      .from('rsvps')
+      .insert([{ name, message }]);
+    if (error) throw error;
 
-  messages.push({
-    name, message,
-    time: new Date().toLocaleString('id-ID', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    }),
-  });
-
-  try { localStorage.setItem('wedding_messages', JSON.stringify(messages)); } catch (e) {}
-
-  app.renderMessages(messages);
-  nameInput.value = '';
-  messageInput.value = '';
-  alert('Ucapan dan doa Anda telah dikirim.');
+    nameInput.value = '';
+    messageInput.value = '';
+    alert('Ucapan dan doa Anda telah dikirim.');
+    // Reload messages
+    const list = document.getElementById('gbList');
+    const { data, error: err } = await supabase
+      .from('rsvps')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!err) app.renderMessages(data || []);
+  } catch (e) {
+    console.error('Gagal mengirim ucapan:', e);
+    alert('Gagal mengirim ucapan. Coba lagi nanti.');
+  }
 };
 
 // -------------------------------------------------
