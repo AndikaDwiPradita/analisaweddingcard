@@ -9,7 +9,10 @@ const app = {};
 // -------------------------------------------------
 const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let supabase = null;
+if (typeof window.supabase !== 'undefined') {
+  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+}
 
 // -------------------------------------------------
 // Loading
@@ -206,6 +209,10 @@ app.initGuestbook = function () {
   };
 
   async function loadMessages() {
+    if (!supabase) {
+      list.innerHTML = '<p style="color:#ff6b6b;">Supabase belum siap.</p>';
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('rsvps')
@@ -237,6 +244,11 @@ app.sendMessage = async function () {
   const presence = presenceInput ? presenceInput.value : 'hadir';
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
+
+  if (!supabase) {
+    alert('Supabase belum siap.');
+    return;
+  }
 
   try {
     const { error } = await supabase
