@@ -389,6 +389,7 @@ window.sendMessage = app.sendMessage;
 function init() {
   app.initLoading();
   app.initModal();
+  app.initAudio();
   app.initCountdown();
   app.initSlider();
   app.initGuestbook();
