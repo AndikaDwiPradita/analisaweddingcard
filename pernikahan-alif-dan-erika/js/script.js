@@ -49,7 +49,7 @@ app.initLoading = function () {
 // -------------------------------------------------
 app.initAudio = function () {
   const audio = document.getElementById('bgAudio');
-  const btn = document.getElementById('btnMusic');
+  const btn = document.getElementById('btnMusicFixed');
   const icon = btn ? btn.querySelector('i') : null;
 
   if (!audio || !btn) return;
@@ -60,7 +60,7 @@ app.initAudio = function () {
     audio.play().catch(() => {});
     document.removeEventListener('click', playOnce);
     document.removeEventListener('touchstart', playOnce);
-    app.updateIcon();
+    app.updateIcon(btn);
   }
   document.addEventListener('click', playOnce);
   document.addEventListener('touchstart', playOnce);
@@ -71,14 +71,25 @@ app.initAudio = function () {
     } else {
       audio.pause();
     }
-    app.updateIcon();
+    app.updateIcon(btn);
   });
 };
 
-app.updateIcon = function () {
-  const btn = document.getElementById('btnMusic');
-  const icon = btn ? btn.querySelector('i') : null;
+app.toggleMusic = function () {
   const audio = document.getElementById('bgAudio');
+  const btn = document.getElementById('btnMusicFixed');
+  if (!audio || !btn) return;
+  if (audio.paused) {
+    audio.play();
+  } else {
+    audio.pause();
+  }
+  app.updateIcon(btn);
+};
+
+app.updateIcon = function (btn) {
+  const audio = document.getElementById('bgAudio');
+  const icon = btn ? btn.querySelector('i') : null;
   if (!icon || !audio) return;
   icon.className = audio.paused ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-up';
 };
@@ -211,10 +222,6 @@ app.initGuestbook = function () {
   };
 
   async function loadMessages() {
-    if (!supabase) {
-      list.innerHTML = '<p style="color:#ff6b6b;">Supabase belum siap.</p>';
-      return;
-    }
     try {
       const { data, error } = await supabase
         .from('rsvps')
@@ -246,11 +253,6 @@ app.sendMessage = async function () {
   const presence = presenceInput ? presenceInput.value : 'hadir';
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
-
-  if (!supabase) {
-    alert('Supabase belum siap.');
-    return;
-  }
 
   try {
     const { error } = await supabase
@@ -386,7 +388,6 @@ window.sendMessage = app.sendMessage;
 // -------------------------------------------------
 function init() {
   app.initLoading();
-  app.initNavbar();
   app.initModal();
   app.initCountdown();
   app.initSlider();

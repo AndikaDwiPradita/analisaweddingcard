@@ -25,9 +25,6 @@
 
   <!-- CSS -->
   <link rel="stylesheet" href="css/style.css" />
-
-  <!-- Supabase Client -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 
 <body>
@@ -62,30 +59,7 @@
 
   <!-- ==================== MAIN CONTENT (hidden until opened) ==================== -->
   <div id="main-wrapper" class="hidden">
-    <!-- ==================== NAVBAR ==================== -->
-    <nav class="navbar" id="navbar">
-    <div class="nav-container">
-      <a href="#home" class="nav-logo">A<span>.</span>G</a>
-      <ul class="nav-list" id="navList">
-        <li><a href="#home">Home</a></li>
-        <li><a href="#mempelai">Mempelai</a></li>
-        <li><a href="#tanggal">Tanggal</a></li>
-        <li><a href="#galeri">Galeri</a></li>
-        <li><a href="#hadiah">Hadiah</a></li>
-        <li><a href="#ucapan">Ucapan</a></li>
-      </ul>
-      <div class="nav-actions">
-        <button class="nav-btn" id="btnMusic" aria-label="Musik">
-          <i class="fa-solid fa-volume-up"></i>
-        </button>
-        <button class="nav-btn" id="btnMenu" aria-label="Menu">
-          <i class="fa-solid fa-bars"></i>
-        </button>
-      </div>
-    </div>
-  </nav>
-
-  <!-- ==================== HERO ==================== -->
+    <!-- ==================== HERO ==================== -->
   <section class="hero" id="home">
     <div class="hero-bg"></div>
     <div class="hero-overlay"></div>
@@ -396,6 +370,11 @@
 
   <!-- ==================== AUDIO ==================== -->
   <audio id="bgAudio" loop src="./assets/music/wedding-song.mp3"></audio>
+
+  <!-- Music Toggle Button (bottom right) -->
+  <button id="btnMusicFixed" class="music-fixed" aria-label="Musik" onclick="app.toggleMusic()">
+    <i class="fa-solid fa-volume-up"></i>
+  </button>
 
   <!-- JS -->
   <script src="js/script.js"></script>
