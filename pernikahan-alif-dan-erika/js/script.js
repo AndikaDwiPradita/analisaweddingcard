@@ -211,6 +211,10 @@ app.initGuestbook = function () {
   };
 
   async function loadMessages() {
+    if (!supabase) {
+      list.innerHTML = '<p style="color:#ff6b6b;">Supabase belum siap.</p>';
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('rsvps')
@@ -242,6 +246,11 @@ app.sendMessage = async function () {
   const presence = presenceInput ? presenceInput.value : 'hadir';
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
+
+  if (!supabase) {
+    alert('Supabase belum siap.');
+    return;
+  }
 
   try {
     const { error } = await supabase
