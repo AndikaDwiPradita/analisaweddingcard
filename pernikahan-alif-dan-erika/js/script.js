@@ -187,13 +187,15 @@ app.initGuestbook = function () {
     messages.slice().reverse().forEach((msg) => {
       const el = document.createElement('div');
       el.className = 'gb-message';
-      const presence = msg.presence ? `(${msg.presence === 'hadir' ? '✅ Hadir' : '❌ Tidak Hadir'})` : '';
+      const presenceBadge = msg.presence === 'hadir' 
+        ? '<span class="presence-badge presence-hadir">✓ Hadir</span>'
+        : '<span class="presence-badge presence-tidak-hadir">✗ Belum Hadir</span>';
       const time = msg.created_at ? new Date(msg.created_at).toLocaleString('id-ID', {
         day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
       }) : '';
       el.innerHTML = `
         <div class="gb-header">
-          <strong>${app.escapeHtml(msg.name)}</strong> ${presence}
+          <strong>${app.escapeHtml(msg.name)}</strong> ${presenceBadge}
           ${time ? '<span class="gb-time">' + time + '</span>' : ''}
         </div>
         <p>${app.escapeHtml(msg.message)}</p>
@@ -209,10 +211,6 @@ app.initGuestbook = function () {
   };
 
   async function loadMessages() {
-    if (!supabase) {
-      list.innerHTML = '<p style="color:#ff6b6b;">Supabase belum siap.</p>';
-      return;
-    }
     try {
       const { data, error } = await supabase
         .from('rsvps')
@@ -244,11 +242,6 @@ app.sendMessage = async function () {
   const presence = presenceInput ? presenceInput.value : 'hadir';
   const message = messageInput.value.trim();
   if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
-
-  if (!supabase) {
-    alert('Supabase belum siap.');
-    return;
-  }
 
   try {
     const { error } = await supabase
