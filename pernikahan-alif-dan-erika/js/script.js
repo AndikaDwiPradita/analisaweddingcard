@@ -5,17 +5,11 @@
 const app = {};
 
 // -------------------------------------------------
-// Supabase Client
+// Supabase Client (disabled - using localStorage fallback)
 // -------------------------------------------------
 const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
-let supabase = null;
-
-function initSupabase() {
-  if (typeof window.supabase !== 'undefined') {
-    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  }
-}
+let supabase = null; // explicitly null to avoid "already declared" errors
 
 // -------------------------------------------------
 // Loading
@@ -98,96 +92,7 @@ app.updateIcon = function (btn) {
 };
 
 // -------------------------------------------------
-// Navbar
-// -------------------------------------------------
-app.initNavbar = function () {
-  const navbar = document.getElementById('navbar');
-  const btnMenu = document.getElementById('btnMenu');
-  const navList = document.getElementById('navList');
-
-  window.addEventListener('scroll', () => {
-    if (window.scrollY > 20) navbar.classList.add('scrolled');
-    else navbar.classList.remove('scrolled');
-  });
-
-  if (btnMenu && navList) {
-    btnMenu.addEventListener('click', () => navList.classList.toggle('active'));
-    navList.querySelectorAll('a').forEach((link) => {
-      link.addEventListener('click', () => navList.classList.remove('active'));
-    });
-  }
-};
-
-// -------------------------------------------------
-// Modal Image
-// -------------------------------------------------
-app.initModal = function () {
-  const modal = document.getElementById('imageModal');
-  const modalImg = document.getElementById('modalImg');
-  const closeBtn = document.querySelector('.modal-close');
-
-  app.openModal = function (img) {
-    if (!modal || !modalImg || !img) return;
-    const src = img.getAttribute('src') || img.getAttribute('data-src') || '';
-    if (!src) return;
-    modalImg.setAttribute('src', src);
-    modal.classList.add('open');
-    document.body.style.overflow = 'hidden';
-  };
-
-  app.closeModal = function () {
-    if (!modal) return;
-    modal.classList.remove('open');
-    document.body.style.overflow = '';
-    setTimeout(() => { modalImg.setAttribute('src', ''); }, 300);
-  };
-
-  app.downloadModal = function () {
-    const src = modalImg.getAttribute('src');
-    if (!src) return;
-    const a = document.createElement('a');
-    a.href = src;
-    a.download = 'foto-undangan.jpg';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
-  if (closeBtn) closeBtn.addEventListener('click', app.closeModal);
-  modal.addEventListener('click', (e) => { if (e.target === modal) app.closeModal(); });
-};
-
-// -------------------------------------------------
-// Countdown
-// -------------------------------------------------
-app.initCountdown = function () {
-  const targetDate = new Date('2026-12-27T10:00:00').getTime();
-  const ids = {
-    day: document.getElementById('cdDay'),
-    hour: document.getElementById('cdHour'),
-    minute: document.getElementById('cdMinute'),
-    second: document.getElementById('cdSecond'),
-  };
-
-  function update() {
-    const now = new Date().getTime();
-    let diff = targetDate - now;
-    if (diff < 0) diff = 0;
-    const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    const s = Math.floor((diff % (1000 * 60)) / 1000);
-    const values = [d, h, m, s];
-    Object.keys(ids).forEach((key, i) => {
-      if (ids[key]) ids[key].textContent = String(values[i]).padStart(2, '0');
-    });
-  }
-  update();
-  setInterval(update, 1000);
-};
-
-// -------------------------------------------------
-// Guestbook (Supabase)
+// Guestbook (LocalStorage fallback - no Supabase required)
 // -------------------------------------------------
 app.initGuestbook = function () {
   const form = document.querySelector('.guestbook-form');
@@ -196,6 +101,7 @@ app.initGuestbook = function () {
   const list = document.getElementById('gbList');
   if (!form || !list) return;
 
+  // Load messages from localStorage
   app.renderMessages = function (messages) {
     list.innerHTML = '';
     messages.slice().reverse().forEach((msg) => {
@@ -209,14 +115,28 @@ app.initGuestbook = function () {
       }) : '';
       el.innerHTML = `
         <div class="gb-header">
-          <strong>${app.escapeHtml(msg.name)}</strong> ${presenceBadge}
+          <strong>${msg.name}</strong> ${presenceBadge}
           ${time ? '<span class="gb-time">' + time + '</span>' : ''}
         </div>
-        <p>${app.escapeHtml(msg.message)}</p>
+        <p>${msg.message}</p>
       `;
       list.appendChild(el);
     });
   };
+
+  // Save messages to localStorage
+  app.saveMessages = function () {
+    const stored = localStorage.getItem('wedding_messages');
+    let messages = [];
+    if (stored) {
+      try { messages = JSON.parse(stored); } catch (e) { messages = []; }
+    }
+    return messages;
+  };
+
+  // Load initial messages
+  const storedMessages = app.saveMessages();
+  app.renderMessages(storedMessages);
 
   app.escapeHtml = function (text) {
     const div = document.createElement('div');
@@ -224,59 +144,30 @@ app.initGuestbook = function () {
     return div.innerHTML;
   };
 
-  async function loadMessages() {
-    try {
-      const { data, error } = await supabase
-        .from('rsvps')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      app.renderMessages(data || []);
-    } catch (e) {
-      console.error('Gagal memuat ucapan:', e);
-      list.innerHTML = '<p style="color:#ff6b6b;">Gagal memuat ucapan.</p>';
-    }
-  }
-
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     await app.sendMessage();
   });
 
-  loadMessages();
-};
+  app.sendMessage = function () {
+    const name = nameInput.value.trim();
+    const presenceInput = document.getElementById('gbPresence');
+    const presence = presenceInput ? presenceInput.value : 'hadir';
+    const message = messageInput.value.trim();
+    if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
 
-app.sendMessage = async function () {
-  const nameInput = document.getElementById('gbName');
-  const presenceInput = document.getElementById('gbPresence');
-  const messageInput = document.getElementById('gbMessage');
-  if (!nameInput || !messageInput) return;
+    // Save to localStorage
+    const messages = app.saveMessages();
+    messages.push({ name, presence, message, created_at: new Date().toISOString() });
+    localStorage.setItem('wedding_messages', JSON.stringify(messages));
 
-  const name = nameInput.value.trim();
-  const presence = presenceInput ? presenceInput.value : 'hadir';
-  const message = messageInput.value.trim();
-  if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
-
-  try {
-    const { error } = await supabase
-      .from('rsvps')
-      .insert([{ name, presence, message }]);
-    if (error) throw error;
+    // Render immediately
+    app.renderMessages(messages);
 
     nameInput.value = '';
     messageInput.value = '';
     alert('Ucapan dan doa Anda telah dikirim.');
-    // Reload messages
-    const list = document.getElementById('gbList');
-    const { data, error: err } = await supabase
-      .from('rsvps')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!err) app.renderMessages(data || []);
-  } catch (e) {
-    console.error('Gagal mengirim ucapan:', e);
-    alert('Gagal mengirim ucapan. Coba lagi nanti.');
-  }
+  };
 };
 
 // -------------------------------------------------
@@ -390,7 +281,6 @@ window.sendMessage = app.sendMessage;
 // Init
 // -------------------------------------------------
 function init() {
-  initSupabase();
   app.initLoading();
   app.initModal();
   app.initAudio();
