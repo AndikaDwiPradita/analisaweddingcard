@@ -10,8 +10,11 @@ const app = {};
 const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
 let supabase = null;
-if (typeof window.supabase !== 'undefined') {
-  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+function initSupabase() {
+  if (typeof window.supabase !== 'undefined') {
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  }
 }
 
 // -------------------------------------------------
@@ -387,6 +390,7 @@ window.sendMessage = app.sendMessage;
 // Init
 // -------------------------------------------------
 function init() {
+  initSupabase();
   app.initLoading();
   app.initModal();
   app.initAudio();
