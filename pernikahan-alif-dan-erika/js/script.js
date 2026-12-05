@@ -5,11 +5,16 @@
 const app = {};
 
 // -------------------------------------------------
-// Supabase Client (disabled - using localStorage fallback)
+// Supabase Client (ikuti pola yang berhasil)
 // -------------------------------------------------
 const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
-let supabase = null; // explicitly null to avoid "already declared" errors
+const SUPABASE_ANON_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
+
+// Gunakan nama 'db' agar tidak bentrok dengan global 'window.supabase' dari CDN
+let db = null;
+if (typeof window.supabase !== 'undefined') {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
 
 // -------------------------------------------------
 // Loading
@@ -47,7 +52,6 @@ app.initLoading = function () {
 app.initAudio = function () {
   const audio = document.getElementById('bgAudio');
   const btn = document.getElementById('btnMusicFixed');
-  const icon = btn ? btn.querySelector('i') : null;
 
   if (!audio || !btn) return;
 
@@ -92,82 +96,123 @@ app.updateIcon = function (btn) {
 };
 
 // -------------------------------------------------
-// Guestbook (LocalStorage fallback - no Supabase required)
+// Guestbook (Supabase - pola yang berhasil)
 // -------------------------------------------------
 app.initGuestbook = function () {
   const form = document.querySelector('.guestbook-form');
   const nameInput = document.getElementById('gbName');
+  const presenceInput = document.getElementById('gbPresence');
   const messageInput = document.getElementById('gbMessage');
   const list = document.getElementById('gbList');
   if (!form || !list) return;
 
-  // Load messages from localStorage
-  app.renderMessages = function (messages) {
+  const statusLabels = {
+    hadir: 'Hadir',
+    'tidak-hadir': 'Tidak Hadir',
+  };
+
+  // Render daftar ucapan (textContent untuk cegah XSS)
+  app.renderWishes = function (data) {
+    if (!data || data.length === 0) {
+      list.innerHTML = '<p style="color:#9a9a9a;">Belum ada ucapan. Jadilah yang pertama!</p>';
+      return;
+    }
     list.innerHTML = '';
-    messages.slice().reverse().forEach((msg) => {
-      const el = document.createElement('div');
-      el.className = 'gb-message';
-      const presenceBadge = msg.presence === 'hadir' 
-        ? '<span class="presence-badge presence-hadir">✓ Hadir</span>'
-        : '<span class="presence-badge presence-tidak-hadir">✗ Belum Hadir</span>';
-      const time = msg.created_at ? new Date(msg.created_at).toLocaleString('id-ID', {
-        day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-      }) : '';
-      el.innerHTML = `
-        <div class="gb-header">
-          <strong>${msg.name}</strong> ${presenceBadge}
-          ${time ? '<span class="gb-time">' + time + '</span>' : ''}
-        </div>
-        <p>${msg.message}</p>
-      `;
-      list.appendChild(el);
+    data.forEach((item) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'gb-message';
+
+      const header = document.createElement('div');
+      header.className = 'gb-header';
+
+      const nameEl = document.createElement('strong');
+      nameEl.textContent = item.name;
+
+      const badgeEl = document.createElement('span');
+      const isHadir = item.presence === 'hadir';
+      badgeEl.className = 'presence-badge ' + (isHadir ? 'presence-hadir' : 'presence-tidak-hadir');
+      badgeEl.textContent = isHadir ? '✓ Hadir' : '✗ Belum Hadir';
+
+      const timeEl = document.createElement('span');
+      timeEl.className = 'gb-time';
+      if (item.created_at) {
+        timeEl.textContent = new Date(item.created_at).toLocaleDateString('id-ID', {
+          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+        });
+      }
+
+      header.append(nameEl, badgeEl, timeEl);
+
+      const msgEl = document.createElement('p');
+      msgEl.textContent = item.message;
+
+      wrapper.append(header, msgEl);
+      list.appendChild(wrapper);
     });
   };
 
-  // Save messages to localStorage
-  app.saveMessages = function () {
-    const stored = localStorage.getItem('wedding_messages');
-    let messages = [];
-    if (stored) {
-      try { messages = JSON.parse(stored); } catch (e) { messages = []; }
+  // Ambil dan tampilkan ucapan dari database
+  app.loadWishes = async function () {
+    if (!db) {
+      list.innerHTML = '<p style="color:#ff6b6b;">Koneksi belum siap. Muat ulang halaman.</p>';
+      return;
     }
-    return messages;
+    try {
+      const { data, error } = await db
+        .from('rsvps')
+        .select('name, presence, message, created_at')
+        .not('message', 'is', null)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      app.renderWishes(data);
+    } catch (e) {
+      console.error('Gagal memuat ucapan:', e);
+      list.innerHTML = '<p style="color:#ff6b6b;">Gagal memuat ucapan.</p>';
+    }
   };
 
-  // Load initial messages
-  const storedMessages = app.saveMessages();
-  app.renderMessages(storedMessages);
-
-  app.escapeHtml = function (text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  };
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await app.sendMessage();
-  });
-
-  app.sendMessage = function () {
+  // Kirim ucapan ke Supabase
+  app.sendMessage = async function () {
     const name = nameInput.value.trim();
-    const presenceInput = document.getElementById('gbPresence');
     const presence = presenceInput ? presenceInput.value : 'hadir';
     const message = messageInput.value.trim();
-    if (!name || !message) { alert('Nama dan ucapan harus diisi.'); return; }
 
-    // Save to localStorage
-    const messages = app.saveMessages();
-    messages.push({ name, presence, message, created_at: new Date().toISOString() });
-    localStorage.setItem('wedding_messages', JSON.stringify(messages));
+    if (!name || !message) {
+      alert('Nama dan ucapan harus diisi.');
+      return;
+    }
 
-    // Render immediately
-    app.renderMessages(messages);
+    if (!db) {
+      alert('Koneksi belum siap. Muat ulang halaman.');
+      return;
+    }
 
-    nameInput.value = '';
-    messageInput.value = '';
-    alert('Ucapan dan doa Anda telah dikirim.');
+    try {
+      const { error } = await db.from('rsvps').insert([
+        {
+          name: name,
+          presence: presence,
+          message: message.length > 0 ? message : null,
+        },
+      ]);
+      if (error) throw error;
+
+      nameInput.value = '';
+      messageInput.value = '';
+      alert('Terima kasih! Ucapan dan doa Anda berhasil dikirim.');
+      app.loadWishes();
+    } catch (e) {
+      console.error('Gagal mengirim ucapan:', e);
+      alert('Gagal mengirim ucapan: ' + (e.message || 'Coba lagi nanti.'));
+    }
   };
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    app.sendMessage();
+  });
+
+  app.loadWishes();
 };
 
 // -------------------------------------------------
@@ -251,6 +296,74 @@ app.initSlider = function () {
   slider.addEventListener('mouseenter', () => clearInterval(autoplayInterval));
   slider.addEventListener('mouseleave', startAutoplay);
   startAutoplay();
+};
+
+// -------------------------------------------------
+// Modal Image
+// -------------------------------------------------
+app.initModal = function () {
+  const modal = document.getElementById('imageModal');
+  const modalImg = document.getElementById('modalImg');
+  const closeBtn = document.querySelector('.modal-close');
+
+  app.openModal = function (img) {
+    if (!modal || !modalImg || !img) return;
+    const src = img.getAttribute('src') || img.getAttribute('data-src') || '';
+    if (!src) return;
+    modalImg.setAttribute('src', src);
+    modal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  };
+
+  app.closeModal = function () {
+    if (!modal) return;
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+    setTimeout(() => { modalImg.setAttribute('src', ''); }, 300);
+  };
+
+  app.downloadModal = function () {
+    const src = modalImg.getAttribute('src');
+    if (!src) return;
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = 'foto-undangan.jpg';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  if (closeBtn) closeBtn.addEventListener('click', app.closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) app.closeModal(); });
+};
+
+// -------------------------------------------------
+// Countdown
+// -------------------------------------------------
+app.initCountdown = function () {
+  const targetDate = new Date('2026-12-27T10:00:00').getTime();
+  const ids = {
+    day: document.getElementById('cdDay'),
+    hour: document.getElementById('cdHour'),
+    minute: document.getElementById('cdMinute'),
+    second: document.getElementById('cdSecond'),
+  };
+
+  function update() {
+    const now = new Date().getTime();
+    let diff = targetDate - now;
+    if (diff < 0) diff = 0;
+    const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    const s = Math.floor((diff % (1000 * 60)) / 1000);
+    const values = [d, h, m, s];
+    Object.keys(ids).forEach((key, i) => {
+      if (ids[key]) ids[key].textContent = String(values[i]).padStart(2, '0');
+    });
+  }
+  update();
+  setInterval(update, 1000);
 };
 
 // -------------------------------------------------
