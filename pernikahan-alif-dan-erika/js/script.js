@@ -5,7 +5,7 @@
 const app = {};
 
 // -------------------------------------------------
-// Supabase Client (ikuti pola yang berhasil)
+// Supabase Client
 // -------------------------------------------------
 const SUPABASE_URL = 'https://zzwfjoalqbqznlvzdpkt.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_dh9Hicf34yE-blT94nPODw_8ZLLE3AQ';
@@ -15,6 +15,20 @@ let db = null;
 if (typeof window.supabase !== 'undefined') {
   db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 }
+
+// -------------------------------------------------
+// Guest Name dari Parameter URL (?to=Nama+Tamu)
+// -------------------------------------------------
+app.initGuestName = function () {
+  const params = new URLSearchParams(window.location.search);
+  const to = params.get('to');
+  if (to) {
+    const guestEl = document.getElementById('guest-name');
+    const gbName = document.getElementById('gbName');
+    if (guestEl) guestEl.textContent = 'Kepada Yth. ' + to;
+    if (gbName && !gbName.value) gbName.value = to;
+  }
+};
 
 // -------------------------------------------------
 // Loading
@@ -38,7 +52,6 @@ app.initLoading = function () {
             const mainWrapper = document.getElementById('main-wrapper');
             if (welcome) welcome.classList.remove('hidden');
             if (mainWrapper) mainWrapper.classList.add('hidden');
-            app.initAudio();
           }, 500);
         }
       }, 400);
@@ -52,10 +65,7 @@ app.initLoading = function () {
 app.initAudio = function () {
   const audio = document.getElementById('bgAudio');
   const btn = document.getElementById('btnMusicFixed');
-
   if (!audio || !btn) return;
-
-  btn.classList.remove('d-none');
 
   function playOnce() {
     audio.play().catch(() => {});
@@ -65,15 +75,6 @@ app.initAudio = function () {
   }
   document.addEventListener('click', playOnce);
   document.addEventListener('touchstart', playOnce);
-
-  btn.addEventListener('click', () => {
-    if (audio.paused) {
-      audio.play();
-    } else {
-      audio.pause();
-    }
-    app.updateIcon(btn);
-  });
 };
 
 app.toggleMusic = function () {
@@ -81,7 +82,7 @@ app.toggleMusic = function () {
   const btn = document.getElementById('btnMusicFixed');
   if (!audio || !btn) return;
   if (audio.paused) {
-    audio.play();
+    audio.play().catch(() => {});
   } else {
     audio.pause();
   }
@@ -96,25 +97,41 @@ app.updateIcon = function (btn) {
 };
 
 // -------------------------------------------------
-// Guestbook (Supabase - pola yang berhasil)
+// Guestbook & RSVP (Supabase)
 // -------------------------------------------------
 app.initGuestbook = function () {
   const form = document.querySelector('.guestbook-form');
   const nameInput = document.getElementById('gbName');
   const presenceInput = document.getElementById('gbPresence');
+  const countGroup = document.getElementById('gbCountGroup');
+  const countInput = document.getElementById('gbCount');
   const messageInput = document.getElementById('gbMessage');
+  const submitBtn = document.getElementById('gbSubmitBtn');
   const list = document.getElementById('gbList');
   if (!form || !list) return;
 
+  // Tampilkan jumlah tamu hanya jika tamu memilih "hadir"
+  if (presenceInput && countGroup) {
+    presenceInput.addEventListener('change', () => {
+      if (presenceInput.value === 'hadir') {
+        countGroup.style.display = 'block';
+      } else {
+        countGroup.style.display = 'none';
+      }
+    });
+  }
+
+  // Label tampilan untuk status kehadiran
   const statusLabels = {
     hadir: 'Hadir',
-    'tidak-hadir': 'Tidak Hadir',
+    tidak_hadir: 'Tidak Hadir',
+    ragu: 'Masih Ragu',
   };
 
   // Render daftar ucapan (textContent untuk cegah XSS)
   app.renderWishes = function (data) {
     if (!data || data.length === 0) {
-      list.innerHTML = '<p style="color:#9a9a9a;">Belum ada ucapan. Jadilah yang pertama!</p>';
+      list.innerHTML = '<p style="color:#9a9a9a;text-align:center;">Belum ada ucapan. Jadilah yang pertama!</p>';
       return;
     }
     list.innerHTML = '';
@@ -126,18 +143,28 @@ app.initGuestbook = function () {
       header.className = 'gb-header';
 
       const nameEl = document.createElement('strong');
-      nameEl.textContent = item.name;
+      nameEl.textContent = item.guest_name;
 
       const badgeEl = document.createElement('span');
-      const isHadir = item.presence === 'hadir';
-      badgeEl.className = 'presence-badge ' + (isHadir ? 'presence-hadir' : 'presence-tidak-hadir');
-      badgeEl.textContent = isHadir ? '✓ Hadir' : '✗ Belum Hadir';
+      // Mapping class badge sesuai user request (hadir, tidak_hadir, ragu)
+      let badgeClass = 'presence-badge';
+      if (item.attendance === 'hadir') badgeClass += ' presence-hadir';
+      else if (item.attendance === 'tidak_hadir') badgeClass += ' presence-tidak-hadir';
+      else badgeClass += ' presence-ragu';
+      
+      badgeEl.className = badgeClass;
+      const countInfo = (item.attendance === 'hadir' && item.guest_count > 1) ? ` (${item.guest_count} org)` : '';
+      badgeEl.textContent = (statusLabels[item.attendance] || item.attendance) + countInfo;
 
       const timeEl = document.createElement('span');
       timeEl.className = 'gb-time';
       if (item.created_at) {
         timeEl.textContent = new Date(item.created_at).toLocaleDateString('id-ID', {
-          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
         });
       }
 
@@ -160,7 +187,7 @@ app.initGuestbook = function () {
     try {
       const { data, error } = await db
         .from('rsvps')
-        .select('name, presence, message, created_at')
+        .select('guest_name, attendance, guest_count, message, created_at')
         .not('message', 'is', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
@@ -171,14 +198,17 @@ app.initGuestbook = function () {
     }
   };
 
-  // Kirim ucapan ke Supabase
+  // Kirim RSVP & ucapan ke Supabase
   app.sendMessage = async function () {
-    const name = nameInput.value.trim();
-    const presence = presenceInput ? presenceInput.value : 'hadir';
-    const message = messageInput.value.trim();
+    const guestName = nameInput.value.trim();
+    const attendance = presenceInput ? presenceInput.value : 'hadir';
+    const rawCount = countInput ? parseInt(countInput.value, 10) : 1;
+    const guestCount = attendance === 'hadir' ? Math.min(10, Math.max(1, rawCount || 1)) : 1;
+    const rawMessage = messageInput.value.trim();
 
-    if (!name || !message) {
-      alert('Nama dan ucapan harus diisi.');
+    if (!guestName) {
+      alert('Nama Anda wajib diisi.');
+      nameInput.focus();
       return;
     }
 
@@ -187,30 +217,40 @@ app.initGuestbook = function () {
       return;
     }
 
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengirim...';
+    }
+
     try {
       const { error } = await db.from('rsvps').insert([
         {
-          name: name,
-          presence: presence,
-          message: message.length > 0 ? message : null,
+          guest_name: guestName,
+          attendance: attendance,
+          guest_count: guestCount,
+          message: rawMessage.length > 0 ? rawMessage : null,
         },
       ]);
       if (error) throw error;
 
       nameInput.value = '';
+      if (presenceInput) presenceInput.value = 'hadir';
+      if (countInput) countInput.value = '1';
+      if (countGroup) countGroup.style.display = 'block';
       messageInput.value = '';
-      alert('Terima kasih! Ucapan dan doa Anda berhasil dikirim.');
+
+      alert('Terima kasih! Konfirmasi kehadiran dan doa Anda berhasil dikirim.');
       app.loadWishes();
     } catch (e) {
       console.error('Gagal mengirim ucapan:', e);
-      alert('Gagal mengirim ucapan: ' + (e.message || 'Coba lagi nanti.'));
+      alert('Gagal mengirim: ' + (e.message || 'Coba lagi nanti.'));
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim';
+      }
     }
   };
-
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    app.sendMessage();
-  });
 
   app.loadWishes();
 };
@@ -229,9 +269,13 @@ app.initCopy = function () {
         setTimeout(() => { btn.innerHTML = original; }, 1500);
       }).catch(() => {
         const ta = document.createElement('textarea');
-        ta.value = text; ta.setAttribute('readonly', '');
-        ta.style.position = 'absolute'; ta.style.left = '-9999px';
-        document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'absolute';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
         document.body.removeChild(ta);
         alert('Teks disalin: ' + text);
       });
@@ -276,7 +320,10 @@ app.initSlider = function () {
     const dot = document.createElement('button');
     dot.className = 'slider-dot' + (i === 0 ? ' active' : '');
     dot.setAttribute('aria-label', 'Slide ' + (i + 1));
-    dot.addEventListener('click', () => { app.goToSlide(i); app.resetAutoplay(); });
+    dot.addEventListener('click', () => {
+      app.goToSlide(i);
+      resetAutoplay();
+    });
     dotsContainer.appendChild(dot);
   });
   const dots = document.querySelectorAll('.slider-dot');
@@ -372,10 +419,13 @@ app.initCountdown = function () {
 app.openInvitation = function () {
   const welcome = document.getElementById('welcome');
   const mainWrapper = document.getElementById('main-wrapper');
+  const btn = document.getElementById('btnMusicFixed');
   if (welcome) welcome.classList.add('hidden');
   if (mainWrapper) mainWrapper.classList.remove('hidden');
   const audio = document.getElementById('bgAudio');
-  if (audio) audio.play().catch(() => {});
+  if (audio) {
+    audio.play().then(() => app.updateIcon(btn)).catch(() => {});
+  }
 };
 
 // -------------------------------------------------
@@ -394,6 +444,7 @@ window.sendMessage = app.sendMessage;
 // Init
 // -------------------------------------------------
 function init() {
+  app.initGuestName();
   app.initLoading();
   app.initModal();
   app.initAudio();
