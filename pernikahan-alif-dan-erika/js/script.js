@@ -156,7 +156,9 @@ app.initGuestbook = function () {
       const countInfo = (item.attendance === 'hadir' && item.guest_count > 1) ? ` (${item.guest_count} org)` : '';
       badgeEl.textContent = (statusLabels[item.attendance] || item.attendance) + countInfo;
 
-      const timeEl = document.createElement('span');
+      header.append(nameEl, badgeEl);
+
+      const timeEl = document.createElement('div');
       timeEl.className = 'gb-time';
       if (item.created_at) {
         timeEl.textContent = new Date(item.created_at).toLocaleDateString('id-ID', {
@@ -168,12 +170,10 @@ app.initGuestbook = function () {
         });
       }
 
-      header.append(nameEl, badgeEl, timeEl);
-
       const msgEl = document.createElement('p');
       msgEl.textContent = item.message;
 
-      wrapper.append(header, msgEl);
+      wrapper.append(timeEl, header, msgEl);
       list.appendChild(wrapper);
     });
   };

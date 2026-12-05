@@ -1446,6 +1446,34 @@ h1, h2, h3, h4 {
   margin: 0 auto;
 }
 
+.gb-message {
+  border-bottom: 1px solid var(--border);
+  padding: 1rem 0;
+}
+
+.gb-time {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+  letter-spacing: 0.3px;
+}
+
+.gb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.gb-header strong {
+  font-size: 1rem;
+}
+
+.gb-header .presence-badge {
+  font-size: 0.8rem;
+  padding: 0.2rem 0.6rem;
+}
+
 /* ===== Footer ===== */
 .footer {
   padding: 3rem 0;
